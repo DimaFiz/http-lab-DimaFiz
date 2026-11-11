@@ -1,19 +1,60 @@
 import argparse
+import heapq
 import json
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 
-def search(path, query):
-    with path.open(encoding="utf-8") as source:
-        records = [json.loads(line) for line in source]
-    matches = []
-    for record in records:
-        if query.lower() in record["title"].lower():
-            matches.append(record)
-    matches.sort(key=lambda record: (-record["score"], record["id"]))
-    return {"total": len(matches), "items": matches[:10]}
+class SingleTonRquest(type):
+    _instances = {}  # noqa
+
+    def __call__(cls, path: Path, *args, **kwds) -> None:
+        if path not in cls._instances:
+            cls._instances[path] = super().__call__(path, *args, **kwds)
+        return cls._instances[path]
+
+
+class Request(metaclass=SingleTonRquest):
+    def __init__(self, path) -> None:
+        with path.open(encoding="utf-8") as source:
+            self.records = [json.loads(line) for line in source]
+
+
+type JSON = list[JSON] | dict[str, JSON] | str
+
+
+@lru_cache(maxsize=128, typed=True)
+def search(path, query) -> JSON:
+    # old
+    # with path.open(encoding="utf-8") as source:
+    #     records = [json.loads(line) for line in source]
+    # matches = []
+    # for record in records:
+    #     if query.lower() in record["title"].lower():
+    #         matches.append(record)
+    # matches.sort(key=lambda record: (-record["score"], record["id"]))
+    # return {"total": len(matches), "items": matches[:10]}
+    records = Request(path)
+    heap = []
+    query = query.lower()
+    total = 0
+
+    for record in records.records:
+        if query in record["title"].lower():
+            total += 1
+
+            key = (record["score"], -record["id"])
+
+            if len(heap) < 10:
+                heapq.heappush(heap, (key, record))
+            elif key > heap[0][0]:
+                heapq.heapreplace(heap, (key, record))
+
+    items = [record for key, record in sorted(heap, key=lambda x: x[0], reverse=True)]
+
+    return {"total": total, "items": items}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -1,0 +1,19 @@
+run_tasks(){
+    python3 client.py --requests 500 --concurrency 1
+    python3 client.py --requests 500 --concurrency 8
+    python3 -m unittest discover -s tests -v
+}
+
+run_server_with_perf(){
+    perf record -F 99 -g -o perf.data -- python3 -X perf server.py
+}
+
+perf_report(){
+    perf report -i perf.data --stdio > "$1"
+}
+
+run_tasks_more_requests(){
+    python3 client.py --requests 2000 --concurrency 1
+    python3 client.py --requests 2000 --concurrency 8
+    python3 -m unittest discover -s tests -v
+}
